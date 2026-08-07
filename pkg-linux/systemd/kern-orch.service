@@ -1,0 +1,13 @@
+[Unit]
+Description=Kern IA — kern-orch
+After=kern-memory.service
+Wants=kern-memory.service
+
+[Service]
+WorkingDirectory=/opt/kern-ia
+EnvironmentFile=%h/.config/kern-ia/env
+ExecStart=/opt/kern-ia/bin/kern-orch serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

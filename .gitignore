@@ -2,4 +2,6 @@
 /web-dist/
 /data/
 /pkg/build/
+/pkg-linux/build/
 *.pkg
+kern-ia_*.deb
