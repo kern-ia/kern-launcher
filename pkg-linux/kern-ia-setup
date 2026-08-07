@@ -44,6 +44,10 @@ KERN_UI_WEB_DIR=$INSTALL_DIR/web-dist
 KERN_UI_ACCOUNTS=$DATA_DIR/kern-ui/accounts
 KERN_ORCH_URL=http://127.0.0.1:7070
 KERN_MEMORY_URL=http://127.0.0.1:7080
+KERN_REGISTRY_REPORT_URL=http://127.0.0.1:7777/api/v1/registry
+KERN_STEP_REPORT_URL=http://127.0.0.1:7777/api/v1/steps
+KERN_ACTIVITY_REPORT_URL=http://127.0.0.1:7777/api/v1/activity
+KERN_SINK_TOKEN=$UI_TOKEN
 EOF
 chmod 600 "$CONFIG_DIR/env"
 
@@ -55,6 +59,20 @@ fi
 
 systemctl --user daemon-reload
 systemctl --user enable --now kern-memory.service kern-orch.service kern-ui.service
+
+# systemd's After=/Wants= only orders start attempts, it doesn't wait for kern-ui to be
+# accepting connections — and kern-orch only pushes its skills catalogue once, at its own
+# startup, with no retry (a dead sink must never block it from listening). Wait for
+# kern-ui to actually answer, then republish explicitly, or the Grimoire stays empty.
+for i in $(seq 1 20); do
+  curl -fs -o /dev/null "http://127.0.0.1:7777/" && break
+  sleep 1
+done
+env \
+  KERN_REGISTRY_REPORT_URL="http://127.0.0.1:7777/api/v1/registry" \
+  KERN_SINK_TOKEN="$UI_TOKEN" \
+  KERN_SKILLS_DIR="$INSTALL_DIR/skills" \
+  "$INSTALL_DIR/bin/kern-orch" publish-skills || true
 
 echo "Kern IA is running — open http://127.0.0.1:7777"
 echo "Logs: journalctl --user -u kern-memory -u kern-orch -u kern-ui -f"

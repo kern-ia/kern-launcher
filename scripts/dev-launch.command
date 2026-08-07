@@ -52,6 +52,10 @@ echo "starting kern-orch on $KERN_ORCH_ADDR..."
   KERN_ORCH_UPLOAD_DIR="$DATA_DIR/kern-orch/uploads" \
   KERN_MEMORY_URL="http://$KERN_MEMORY_ADDR" \
   KERN_MEMORY_TOKEN="$KERN_MEMORY_TOKEN" \
+  KERN_REGISTRY_REPORT_URL="http://$KERN_UI_ADDR/api/v1/registry" \
+  KERN_STEP_REPORT_URL="http://$KERN_UI_ADDR/api/v1/steps" \
+  KERN_ACTIVITY_REPORT_URL="http://$KERN_UI_ADDR/api/v1/activity" \
+  KERN_SINK_TOKEN="$KERN_UI_TOKEN" \
   "$LAUNCHER_ROOT/bin/kern-orch" serve) > "$LOG_DIR/kern-orch.log" 2>&1 &
 echo $! > "$DATA_DIR/.pid-orch"
 
@@ -73,6 +77,16 @@ wait_for_port 127.0.0.1 7070 20
 wait_for_port 127.0.0.1 7777 20
 
 echo "all three daemons are up. Logs: $LOG_DIR"
+
+# kern-orch only pushes its skills catalogue once, at its own startup (by design — a
+# dead sink must never block the server from listening, so it doesn't retry). It starts
+# before kern-ui is listening, so that first push always fails; republish explicitly now
+# that kern-ui is confirmed up, or the Grimoire stays empty for no visible reason.
+(cd "$KERN_ORCH_REPO" && exec env \
+  KERN_SKILLS_DIR="$KERN_ORCH_REPO/skills" \
+  KERN_REGISTRY_REPORT_URL="http://$KERN_UI_ADDR/api/v1/registry" \
+  KERN_SINK_TOKEN="$KERN_UI_TOKEN" \
+  "$LAUNCHER_ROOT/bin/kern-orch" publish-skills)
 
 open_browser() {
   if command -v open >/dev/null 2>&1; then
