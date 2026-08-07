@@ -72,7 +72,11 @@ write_plist orch kern-orch \
   "KERN_CHECKPOINT_DB=$APP_SUPPORT/data/kern-orch/kern-orch.db" \
   "KERN_ORCH_UPLOAD_DIR=$APP_SUPPORT/data/kern-orch/uploads" \
   "KERN_MEMORY_URL=http://127.0.0.1:7080" \
-  "KERN_MEMORY_TOKEN=$MEMORY_TOKEN"
+  "KERN_MEMORY_TOKEN=$MEMORY_TOKEN" \
+  "KERN_REGISTRY_REPORT_URL=http://127.0.0.1:7777/api/v1/registry" \
+  "KERN_STEP_REPORT_URL=http://127.0.0.1:7777/api/v1/steps" \
+  "KERN_ACTIVITY_REPORT_URL=http://127.0.0.1:7777/api/v1/activity" \
+  "KERN_SINK_TOKEN=$UI_TOKEN"
 
 write_plist ui kern-ui \
   "KERN_UI_ADDR=127.0.0.1:7777" \
@@ -87,6 +91,20 @@ write_plist ui kern-ui \
 run_as_user launchctl load "$LAUNCH_AGENTS/com.kern-ia.memory.plist"
 run_as_user launchctl load "$LAUNCH_AGENTS/com.kern-ia.orch.plist"
 run_as_user launchctl load "$LAUNCH_AGENTS/com.kern-ia.ui.plist"
+
+# LaunchAgents have no load-order guarantee, and kern-orch only pushes its skills
+# catalogue once, at its own startup (by design — a dead sink must never block it from
+# listening, so it never retries). Wait for kern-ui to actually answer, then republish
+# explicitly, or the Grimoire stays empty with nothing in the logs pointing at why.
+for i in $(seq 1 20); do
+  curl -fs -o /dev/null "http://127.0.0.1:7777/" && break
+  sleep 1
+done
+run_as_user env \
+  KERN_REGISTRY_REPORT_URL="http://127.0.0.1:7777/api/v1/registry" \
+  KERN_SINK_TOKEN="$UI_TOKEN" \
+  KERN_SKILLS_DIR="$INSTALL_DIR/skills" \
+  "$INSTALL_DIR/bin/kern-orch" publish-skills || true
 
 # First-run account creation needs a real terminal (kern-ui useradd reads the password
 # from stdin) — the installer itself has none, so hand off to one.
