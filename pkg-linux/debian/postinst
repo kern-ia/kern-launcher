@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+
+if command -v python3 >/dev/null 2>&1; then :; else
+  echo "warning: python3 not found — the OCR extraction skill will not work until it is installed" >&2
+fi
+if command -v tesseract >/dev/null 2>&1; then :; else
+  echo "warning: tesseract not found — install with 'apt install tesseract-ocr tesseract-ocr-fra' for the OCR extraction skill" >&2
+fi
+
+cat <<'EOF'
+
+Kern IA installed to /opt/kern-ia.
+
+Next step (run as your normal user, not root):
+
+  kern-ia-setup
+
+This generates local tokens, creates your first account, and starts the three daemons
+as systemd --user services (kern-memory, kern-orch, kern-ui).
+
+EOF
+
+exit 0

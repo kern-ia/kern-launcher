@@ -1,4 +1,4 @@
-.PHONY: help dev stop build pkg clean
+.PHONY: help dev stop build pkg pkg-linux clean
 
 help: ## List available targets
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/' | expand -t16
@@ -12,8 +12,11 @@ stop: ## Stop the three daemons started by `make dev`
 build: ## Build the three binaries into ./bin without launching anything
 	bash scripts/build-all.sh --force
 
-pkg: ## Build a distributable .pkg — usage: make pkg VERSION=0.1.0
+pkg: ## Build a distributable macOS .pkg — usage: make pkg VERSION=0.0.1
 	bash pkg/build-pkg.sh $(VERSION)
+
+pkg-linux: ## Build a distributable .deb — usage: make pkg-linux VERSION=0.0.1 [ARCH=amd64|arm64]
+	bash pkg-linux/build-deb.sh $(VERSION) $(ARCH)
 
 clean: ## Remove build output and local dev data (keeps generated tokens)
 	rm -rf bin web-dist data/logs data/kern-orch data/kern-ui data/kern-memory

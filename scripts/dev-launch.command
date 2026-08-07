@@ -74,6 +74,16 @@ wait_for_port 127.0.0.1 7777 20
 
 echo "all three daemons are up. Logs: $LOG_DIR"
 
+open_browser() {
+  if command -v open >/dev/null 2>&1; then
+    open "$1"
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$1"
+  else
+    echo "open $1 in your browser"
+  fi
+}
+
 # kern-notify is optional and opt-in: create data/.env.notify with TELEGRAM_BOT_TOKEN
 # and TELEGRAM_CHAT_ID to enable it. Undocumented elsewhere on purpose — a Telegram bot
 # token is a real secret, never generated or guessed by this script.
@@ -100,4 +110,4 @@ else
   echo "kern-notify skipped (create $NOTIFY_ENV with TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID to enable it)"
 fi
 
-open "http://$KERN_UI_ADDR" || true
+open_browser "http://$KERN_UI_ADDR"

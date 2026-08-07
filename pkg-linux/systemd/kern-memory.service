@@ -1,0 +1,11 @@
+[Unit]
+Description=Kern IA — kern-memory
+
+[Service]
+WorkingDirectory=/opt/kern-ia
+EnvironmentFile=%h/.config/kern-ia/env
+ExecStart=/opt/kern-ia/bin/kern-memory serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -1,7 +1,8 @@
 # kern-launcher
 
 **kern-launcher turns "build and wire three Go daemons by hand" into two things: a
-one-click dev launcher, and a repeatable `.pkg` build for beta testers.**
+one-click dev launcher, and a repeatable package build (`.deb` for Linux, `.pkg` for
+macOS) for beta testers.**
 
 It builds nothing new — `kern-orch`, `Kern-UI`, and `kern-memory` are unchanged. This repo
 only knows how to build, wire (env vars, tokens), launch, and package them together.
@@ -67,11 +68,42 @@ uses Stub mode. Once `kern-agent-cli` exists, wiring it in is a one-line additio
 `dev-launch.command` (export `KERN_AGENT_CLI=$LAUNCHER_ROOT/bin/kern-agent-cli` before
 starting `kern-orch`).
 
-## Beta: build a `.pkg`
+## Beta: build a `.deb` (Linux)
 
 ```sh
-make pkg VERSION=0.1.0
-# or: pkg/build-pkg.sh 0.1.0
+make pkg-linux VERSION=0.0.1            # amd64 by default
+make pkg-linux VERSION=0.0.1 ARCH=arm64
+```
+
+Produces `kern-ia_<version>_<arch>.deb` in the repo root. Cross-compiles from any
+machine (default build has zero cgo for all three daemons — onnx/NER stays opt-in, never
+bundled), so this works from macOS too, `dpkg-deb` itself is the only thing that needs a
+Linux host (or a container — see below).
+
+Installs to `/opt/kern-ia` and ships systemd `--user` unit files
+(`/usr/lib/systemd/user/kern-{memory,orch,ui}.service`). After `apt install
+./kern-ia_<version>_<arch>.deb`, the installing user runs `kern-ia-setup` **once, as
+themselves, never as root** (systemd `--user` units run as the invoking user, and
+`kern-ui useradd` reads a password from stdin the same way it does everywhere else):
+generates local tokens under `~/.config/kern-ia/`, creates the first `kern-ui` account,
+writes `~/.config/kern-ia/env`, and does `systemctl --user enable --now
+kern-{memory,orch,ui}`.
+
+**Verified for real** (2026-08-07): cross-compiled `kern-ia_0.0.1_arm64.deb`, built it and
+installed it inside a real `debian:bookworm` container (via `colima`/`docker`, no native
+Linux machine needed), ran the token-generation + account-creation half of
+`kern-ia-setup` as a non-root user, started the three daemons with the generated env file,
+logged in, and dispatched a real skill through the whole stack — round-tripped correctly
+(`"Bonjour, linux deb real test !"`). The `systemctl --user enable --now` step itself
+was **not** exercised (a bare container has no systemd/dbus session — PID 1 was `sleep
+infinity`, not `systemd`); that step needs a container with systemd as its init (e.g.
+`jrei/systemd-debian`) or a real machine/VM to verify, still open.
+
+## Beta: build a `.pkg` (macOS)
+
+```sh
+make pkg VERSION=0.0.1
+# or: pkg/build-pkg.sh 0.0.1
 ```
 
 Produces `KernIA-<version>.pkg` in the repo root. One `.pkg` per version — bump the
@@ -120,13 +152,18 @@ wider release than this beta — not solved here.
 - `scripts/` — dev path: `lib.sh` (shared helpers: repo path resolution, token
   generation, port polling), `build-all.sh`, `dev-launch.command`, `dev-stop.command`,
   `check-prereqs.sh`.
-- `pkg/` — beta path: `build-pkg.sh`, `scripts/{preinstall,postinstall}`,
+- `pkg/` — macOS beta path: `build-pkg.sh`, `scripts/{preinstall,postinstall}`,
   `distribution.xml.template`, `resources/readme.txt`.
+- `pkg-linux/` — Linux beta path: `build-deb.sh`, `kern-ia-setup` (the user-run first-run
+  script), `systemd/*.service`, `debian/{control.template,postinst,prerm}`.
 - `docs/index/` — OKF fiches, same convention as every other `kern-*` repo.
 
 ## Tests
 
 There is no application logic here to unit-test — this repo is build/launch
-orchestration over shell and `pkgbuild`/`productbuild`. Verification is end-to-end: run
-`make dev` from a clean sibling checkout and confirm all three daemons come up and a real
-chat round-trips; build and install a `.pkg` and confirm the same.
+orchestration over shell, `pkgbuild`/`productbuild`, and `dpkg-deb`. Verification is
+end-to-end: run `make dev` from a clean sibling checkout and confirm all three daemons
+come up and a real chat round-trips; build and install a `.deb`/`.pkg` and confirm the
+same (the `.deb` path can be exercised in a plain Linux container via `colima`/`docker`
+without a native Linux machine — see "Beta: build a `.deb`" above for what that does and
+doesn't cover).
