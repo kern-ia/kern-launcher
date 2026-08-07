@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Run once after `apt install ./KernIA-<version>.deb`, as the user who will run Kern IA
+# (never as root — this writes to $HOME, and systemd --user units run as this user).
+set -euo pipefail
+
+INSTALL_DIR="/opt/kern-ia"
+CONFIG_DIR="$HOME/.config/kern-ia"
+DATA_DIR="$HOME/.local/share/kern-ia"
+
+if [ "$(id -u)" -eq 0 ]; then
+  echo "error: run this as your normal user, not root (systemd --user units run as you)" >&2
+  exit 1
+fi
+
+mkdir -p "$CONFIG_DIR" "$DATA_DIR/kern-orch" "$DATA_DIR/kern-ui" "$DATA_DIR/kern-memory" "$DATA_DIR/logs"
+
+token_for() {
+  local file="$1"
+  if [ ! -f "$file" ]; then
+    openssl rand -hex 24 > "$file"
+    chmod 600 "$file"
+  fi
+  cat "$file"
+}
+
+ORCH_TOKEN="$(token_for "$CONFIG_DIR/.token-orch")"
+UI_TOKEN="$(token_for "$CONFIG_DIR/.token-ui")"
+MEMORY_TOKEN="$(token_for "$CONFIG_DIR/.token-memory")"
+
+cat > "$CONFIG_DIR/env" <<EOF
+KERN_MEMORY_ADDR=127.0.0.1:7080
+KERN_MEMORY_TOKEN=$MEMORY_TOKEN
+KERN_MEMORY_DB=$DATA_DIR/kern-memory/kern-memory.db
+KERN_MEMORY_OKF_DB=$DATA_DIR/kern-memory/kern-memory-okf.db
+KERN_MEMORY_VECTOR_DB=$DATA_DIR/kern-memory/kern-memory-vector.db
+KERN_ORCH_ADDR=127.0.0.1:7070
+KERN_ORCH_TOKEN=$ORCH_TOKEN
+KERN_SKILLS_DIR=$INSTALL_DIR/skills
+KERN_CHECKPOINT_DB=$DATA_DIR/kern-orch/kern-orch.db
+KERN_ORCH_UPLOAD_DIR=$DATA_DIR/kern-orch/uploads
+KERN_UI_ADDR=127.0.0.1:7777
+KERN_UI_TOKEN=$UI_TOKEN
+KERN_UI_WEB_DIR=$INSTALL_DIR/web-dist
+KERN_UI_ACCOUNTS=$DATA_DIR/kern-ui/accounts
+KERN_ORCH_URL=http://127.0.0.1:7070
+KERN_MEMORY_URL=http://127.0.0.1:7080
+EOF
+chmod 600 "$CONFIG_DIR/env"
+
+if [ ! -f "$DATA_DIR/kern-ui/accounts" ]; then
+  echo "Kern IA — create your first account"
+  read -rp "Username: " user
+  KERN_UI_ACCOUNTS="$DATA_DIR/kern-ui/accounts" "$INSTALL_DIR/bin/kern-ui" useradd "$user"
+fi
+
+systemctl --user daemon-reload
+systemctl --user enable --now kern-memory.service kern-orch.service kern-ui.service
+
+echo "Kern IA is running — open http://127.0.0.1:7777"
+echo "Logs: journalctl --user -u kern-memory -u kern-orch -u kern-ui -f"

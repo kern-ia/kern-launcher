@@ -1,0 +1,10 @@
+Package: kern-ia
+Version: __VERSION__
+Section: utils
+Priority: optional
+Architecture: __ARCH__
+Maintainer: Kern IA <noreply@kern-ia.local>
+Description: Kern IA — kern-memory, kern-orch, and kern-ui, wired together
+ Installs the three Kern IA daemons to /opt/kern-ia and ships systemd --user unit
+ files. Run `kern-ia-setup` once as your normal user after install to generate local
+ tokens, create your first account, and start everything.

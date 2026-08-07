@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stops nothing globally on package removal — systemd --user services belong to each
+# user, dpkg (running as root) cannot reach into a user's session to stop them cleanly.
+# Tell the user how to do it themselves instead of guessing at their session.
+set -e
+
+cat <<'EOF'
+
+Removing Kern IA's files. If the daemons are still running for your user, stop them
+yourself first (or after removal):
+
+  systemctl --user disable --now kern-memory kern-orch kern-ui
+
+EOF
+
+exit 0

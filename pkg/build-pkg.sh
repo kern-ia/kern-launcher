@@ -23,8 +23,10 @@ mkdir -p "$PAYLOAD_ROOT/bin" "$BUILD_DIR/component-pkgs"
 bash scripts/build-all.sh --force
 
 cp bin/kern-memory bin/kern-orch bin/kern-ui "$PAYLOAD_ROOT/bin/"
-cp -R "$KERN_ORCH_REPO/skills" "$PAYLOAD_ROOT/skills"
-cp -R web-dist "$PAYLOAD_ROOT/web-dist"
+rsync -a --exclude='__pycache__' --exclude='.pytest_cache' --exclude='._*' \
+  --exclude='*_test.py' --exclude='.DS_Store' \
+  "$KERN_ORCH_REPO/skills/" "$PAYLOAD_ROOT/skills/"
+rsync -a --exclude='._*' --exclude='.DS_Store' web-dist/ "$PAYLOAD_ROOT/web-dist/"
 
 pkgbuild \
   --root "$BUILD_DIR/payload" \
