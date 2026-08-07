@@ -1,0 +1,105 @@
+#!/bin/bash
+# Runs after the payload is copied to /usr/local/kern-ia (via installer, so this runs as
+# root). Sets up per-user data dirs, tokens, and LaunchAgents for the console user —
+# the person who's actually installing this, not root.
+set -e
+
+INSTALL_DIR="/usr/local/kern-ia"
+CONSOLE_USER="$(stat -f '%Su' /dev/console)"
+USER_HOME="$(dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory | awk '{print $2}')"
+APP_SUPPORT="$USER_HOME/Library/Application Support/KernIA"
+LAUNCH_AGENTS="$USER_HOME/Library/LaunchAgents"
+
+run_as_user() {
+  sudo -u "$CONSOLE_USER" "$@"
+}
+
+run_as_user mkdir -p "$APP_SUPPORT/data/kern-orch" "$APP_SUPPORT/data/kern-ui" \
+  "$APP_SUPPORT/data/kern-memory" "$APP_SUPPORT/logs"
+mkdir -p "$LAUNCH_AGENTS"
+chown "$CONSOLE_USER" "$LAUNCH_AGENTS"
+
+token_for() {
+  local file="$1"
+  if [ ! -f "$file" ]; then
+    run_as_user bash -c "openssl rand -hex 24 > '$file' && chmod 600 '$file'"
+  fi
+  cat "$file"
+}
+
+ORCH_TOKEN="$(token_for "$APP_SUPPORT/data/.token-orch")"
+UI_TOKEN="$(token_for "$APP_SUPPORT/data/.token-ui")"
+MEMORY_TOKEN="$(token_for "$APP_SUPPORT/data/.token-memory")"
+
+write_plist() {
+  local name="$1" binary="$2" plist="$LAUNCH_AGENTS/com.kern-ia.$name.plist"
+  shift 2
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+    echo '<plist version="1.0"><dict>'
+    echo "  <key>Label</key><string>com.kern-ia.$name</string>"
+    echo '  <key>ProgramArguments</key><array>'
+    echo "    <string>$INSTALL_DIR/bin/$binary</string>"
+    echo '  </array>'
+    echo '  <key>EnvironmentVariables</key><dict>'
+    for kv in "$@"; do
+      key="${kv%%=*}"; val="${kv#*=}"
+      echo "    <key>$key</key><string>$val</string>"
+    done
+    echo '  </dict>'
+    echo "  <key>WorkingDirectory</key><string>$INSTALL_DIR</string>"
+    echo "  <key>StandardOutPath</key><string>$APP_SUPPORT/logs/$name.log</string>"
+    echo "  <key>StandardErrorPath</key><string>$APP_SUPPORT/logs/$name.log</string>"
+    echo '  <key>RunAtLoad</key><true/>'
+    echo '  <key>KeepAlive</key><true/>'
+    echo '</dict></plist>'
+  } > "$plist"
+  chown "$CONSOLE_USER" "$plist"
+}
+
+write_plist memory kern-memory \
+  "KERN_MEMORY_ADDR=127.0.0.1:7080" \
+  "KERN_MEMORY_TOKEN=$MEMORY_TOKEN" \
+  "KERN_MEMORY_DB=$APP_SUPPORT/data/kern-memory/kern-memory.db" \
+  "KERN_MEMORY_OKF_DB=$APP_SUPPORT/data/kern-memory/kern-memory-okf.db" \
+  "KERN_MEMORY_VECTOR_DB=$APP_SUPPORT/data/kern-memory/kern-memory-vector.db"
+
+write_plist orch kern-orch \
+  "KERN_ORCH_ADDR=127.0.0.1:7070" \
+  "KERN_ORCH_TOKEN=$ORCH_TOKEN" \
+  "KERN_SKILLS_DIR=$INSTALL_DIR/skills" \
+  "KERN_CHECKPOINT_DB=$APP_SUPPORT/data/kern-orch/kern-orch.db" \
+  "KERN_ORCH_UPLOAD_DIR=$APP_SUPPORT/data/kern-orch/uploads" \
+  "KERN_MEMORY_URL=http://127.0.0.1:7080" \
+  "KERN_MEMORY_TOKEN=$MEMORY_TOKEN"
+
+write_plist ui kern-ui \
+  "KERN_UI_ADDR=127.0.0.1:7777" \
+  "KERN_UI_TOKEN=$UI_TOKEN" \
+  "KERN_UI_WEB_DIR=$INSTALL_DIR/web-dist" \
+  "KERN_UI_ACCOUNTS=$APP_SUPPORT/data/kern-ui/accounts" \
+  "KERN_ORCH_URL=http://127.0.0.1:7070" \
+  "KERN_ORCH_TOKEN=$ORCH_TOKEN" \
+  "KERN_MEMORY_URL=http://127.0.0.1:7080" \
+  "KERN_MEMORY_TOKEN=$MEMORY_TOKEN"
+
+run_as_user launchctl load "$LAUNCH_AGENTS/com.kern-ia.memory.plist"
+run_as_user launchctl load "$LAUNCH_AGENTS/com.kern-ia.orch.plist"
+run_as_user launchctl load "$LAUNCH_AGENTS/com.kern-ia.ui.plist"
+
+# First-run account creation needs a real terminal (kern-ui useradd reads the password
+# from stdin) — the installer itself has none, so hand off to one.
+if [ ! -f "$APP_SUPPORT/data/kern-ui/accounts" ]; then
+  cat > /tmp/kern-ia-first-run.sh <<EOF
+#!/bin/bash
+echo "Kern IA — create your first account"
+read -rp "Username: " user
+KERN_UI_ACCOUNTS="$APP_SUPPORT/data/kern-ui/accounts" "$INSTALL_DIR/bin/kern-ui" useradd "\$user"
+echo "Done — open http://127.0.0.1:7777"
+EOF
+  chmod +x /tmp/kern-ia-first-run.sh
+  run_as_user open -a Terminal /tmp/kern-ia-first-run.sh
+fi
+
+exit 0

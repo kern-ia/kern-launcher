@@ -1,0 +1,15 @@
+#!/bin/bash
+# Runs before install. Aborts with a clear message if a hard prerequisite is missing.
+# python3/tesseract are checked but only warned about — they're only needed for the
+# optional OCR document-extraction path, not for the stack to come up.
+set -e
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "warning: python3 not found — the OCR extraction skill will not work until it is installed" >&2
+fi
+
+if ! command -v tesseract >/dev/null 2>&1; then
+  echo "warning: tesseract not found — install with 'brew install tesseract tesseract-lang' for the OCR extraction skill" >&2
+fi
+
+exit 0

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="1">
+    <title>Kern IA __VERSION__</title>
+    <readme file="readme.txt" mime-type="text/plain"/>
+    <options customize="never" require-scripts="true" rootVolumeOnly="true"/>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.kern-ia.stack"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.kern-ia.stack" visible="false">
+        <pkg-ref id="com.kern-ia.stack"/>
+    </choice>
+    <pkg-ref id="com.kern-ia.stack" version="__VERSION__" onConclusion="none">KernIA-stack.pkg</pkg-ref>
+</installer-gui-script>
